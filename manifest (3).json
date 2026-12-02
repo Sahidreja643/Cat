@@ -1,0 +1,38 @@
+{
+  "background_color": "#ff007d",
+  "description": "OLIVIA — Digital Cat Identity Platform. Register cats, generate unique Cat IDs and QR codes, share digital cat identity cards, and scan public cat profiles.",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "OLIVIA",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "OLIVIA",
+  "start_url": "/",
+  "theme_color": "#01ff77",
+  "icons": [
+    {
+      "src": "https://sahidreja643.github.io/pwa-192x192.png",
+      "type": "image/png",
+      "isSquare": false,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 0,
+      "is512x512": false,
+      "is256x256": false,
+      "is192x192": false
+    },
+    {
+      "src": "https://sahidreja643.github.io/apple-touch-icon.png",
+      "isSquare": false,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 0,
+      "is512x512": false,
+      "is256x256": false,
+      "is192x192": false
+    }
+  ],
+  "id": "com.example.app"
+}
