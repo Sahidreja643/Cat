@@ -45,10 +45,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - name: Configure Pages
         uses: actions/configure-pages@v4
         with:
           static_site_generator: vite
-        run: echo "Deploying to GitHub Pages"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
         
