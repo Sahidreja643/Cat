@@ -1,0 +1,6 @@
+{
+  "name": "OLIVIA",
+  "description": "OLIVIA — Digital Cat Identity Platform. Register cats, generate unique Cat IDs and QR codes, share digital cat identity cards, and scan public cat profiles.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

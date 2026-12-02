@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "414272586668",
+    "project_id": "olivia-bcd57",
+    "storage_bucket": "olivia-bcd57.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:414272586668:android:1a955e3cd9348c51bef009",
+        "android_client_info": {
+          "package_name": "com.cat.olivia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAr7VIt8MoH2Dsx3CMxRpzILffIY_PcQyM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
