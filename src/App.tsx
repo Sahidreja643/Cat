@@ -73,13 +73,15 @@ import {
 //  import { auth, db, storage } from './firebase';)
 // ============================================================================
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyBPrzxmGuAy4-uinT-1vH2IPhD6cxUizh0",
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'olivia-bcd57.firebaseapp.com',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'olivia-bcd57',
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'olivia-bcd57.firebasestorage.app',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '414272586668',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:414272586668:web:3678d56de3f8ffa7bef009",
 };
+
 
 const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
