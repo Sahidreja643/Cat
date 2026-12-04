@@ -1889,4 +1889,1015 @@ const PublicOrDetailCatView: React.FC<{
       const isIOS =
         typeof navigator !== 'undefined' &&
         (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-         
+         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+      const canShareFile =
+        typeof navigator !== 'undefined' &&
+        'canShare' in navigator &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] });
+
+      if ((preferShare || isIOS) && canShareFile) {
+        await navigator.share({
+          files: [file],
+          title: `${cat.catName} — OLIVIA Cat Certificate`,
+          text: `Official OLIVIA Cat Certificate (ID: ${cat.catId})`,
+        });
+        onToast(t.certShared);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        onToast(t.certDownloaded);
+      }
+    } catch (err: unknown) {
+      // Ignore user-cancelled share dialog
+      if ((err as { name?: string })?.name !== 'AbortError') {
+        onToast(err instanceof Error ? err.message : 'Could not export certificate.', 'err');
+      }
+    } finally {
+      setDownloadingCert(false);
+    }
+  };
+
+  const handleShareProfile = async () => {
+    if (!cat) return;
+    const url = getCatPublicUrl(cat.catId);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${cat.catName} on OLIVIA`, url });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    onToast('Public cat profile link copied!');
+  };
+
+  const handleReport = async () => {
+    if (!cat || !currentUser) return;
+    const reason = window.prompt('Reason for reporting this public profile:');
+    if (!reason || reason.trim().length < 3) return;
+    await addDoc(collection(db, 'reports'), {
+      catId: cat.catId,
+      catName: cat.catName,
+      reporterUid: currentUser.uid,
+      reason: reason.trim(),
+      status: 'open',
+      createdAt: serverTimestamp(),
+    });
+    onToast('Report submitted to OLIVIA admins.');
+  };
+
+  const handleDeleteCat = async () => {
+    if (!cat || !isOwner) return;
+    if (!window.confirm(`Delete ${cat.catName}? Cat ID ${cat.catId} will never be reused.`)) return;
+    await deleteDoc(doc(db, 'cats', cat.catId));
+    onToast('Cat profile deleted.');
+    onBack();
+  };
+
+  if (loading) {
+    return <div className="py-20 text-center text-sm text-pink-900/60">Loading cat profile...</div>;
+  }
+
+  if (!cat || (!cat.isPublic && !isOwner && currentUser?.role !== 'admin' && currentUser?.role !== 'super_admin')) {
+    return (
+      <div className="bg-white rounded-3xl p-8 border border-pink-100 text-center space-y-3">
+        <p className="font-bold text-rose-600">Cat profile not found or set to private.</p>
+        <button onClick={onBack} className="px-5 py-2.5 rounded-2xl bg-pink-100 text-rose-700 font-bold text-sm">
+          {t.back}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          onClick={onBack}
+          className="px-4 py-2 rounded-2xl bg-white border border-pink-200 text-sm font-bold text-rose-700"
+        >
+          ← {t.back}
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleShareProfile}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-pink-50 border border-pink-200 text-xs font-bold text-rose-700"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            {t.shareProfile}
+          </button>
+
+          {isOwner ? (
+            <>
+              <button
+                onClick={() => onEdit(cat)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-pink-200 text-xs font-bold"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                {t.editCat}
+              </button>
+              <button
+                onClick={handleDeleteCat}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {t.deleteCat}
+              </button>
+            </>
+          ) : (
+            currentUser && (
+              <button
+                onClick={handleReport}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-pink-200 text-xs font-bold text-pink-900/70"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                {t.reportProfile}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Cat Overview Card */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-pink-100 shadow-sm grid md:grid-cols-[240px_1fr] gap-6">
+        <img
+          src={cat.photoUrl}
+          alt={cat.catName}
+          className="w-full h-60 md:h-full rounded-2xl object-cover bg-pink-100"
+        />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-3xl font-extrabold">{cat.catName}</h2>
+              <p className="text-sm font-bold text-rose-600">
+                {t.catId}: {cat.catId}
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-rose-700">
+              {cat.isPublic ? t.publicBadge : t.privateBadge}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-sm pt-1">
+            <div>
+              <span className="text-xs text-pink-900/55 block">{t.dob}</span>
+              <span className="font-semibold">{cat.dateOfBirth}</span>
+            </div>
+            <div>
+              <span className="text-xs text-pink-900/55 block">{t.gender}</span>
+              <span className="font-semibold">{cat.gender}</span>
+            </div>
+            {cat.breed && (
+              <div>
+                <span className="text-xs text-pink-900/55 block">{t.breed}</span>
+                <span className="font-semibold">{cat.breed}</span>
+              </div>
+            )}
+            {cat.color && (
+              <div>
+                <span className="text-xs text-pink-900/55 block">{t.color}</span>
+                <span className="font-semibold">{cat.color}</span>
+              </div>
+            )}
+            <div className="col-span-2">
+              <span className="text-xs text-pink-900/55 block">{t.owner}</span>
+              <span className="font-semibold">
+                {cat.ownerName} (@{cat.ownerUsername})
+              </span>
+            </div>
+          </div>
+
+          {cat.description && (
+            <p className="text-sm text-pink-900/75 bg-pink-50/60 p-3 rounded-2xl">{cat.description}</p>
+          )}
+        </div>
+      </div>
+
+      {/* 1. CERTIFICATES & DOCUMENTS UPLOAD SECTION */}
+      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-pink-100 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-pink-100 text-rose-600">
+              <Paperclip className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-extrabold">{t.docsSection}</h3>
+              <p className="text-xs text-pink-900/60">
+                {cat.documents?.length || 0} {t.verifiedDocs.toLowerCase()}
+              </p>
+            </div>
+          </div>
+
+          {isOwner && !isPublicRoute && (
+            <button
+              onClick={() => setShowDocUploader((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-rose-600 text-white text-xs font-bold shadow-sm"
+            >
+              <Upload className="w-4 h-4" />
+              {t.uploadDocBtn}
+            </button>
+          )}
+        </div>
+
+        {/* Upload Form */}
+        {isOwner && showDocUploader && (
+          <form
+            onSubmit={handleUploadDocuments}
+            className="rounded-2xl bg-pink-50/70 border border-pink-200 p-4 space-y-3"
+          >
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-pink-900/70 block mb-1">{t.docCategory}</label>
+                <select
+                  value={docCategory}
+                  onChange={(e) => setDocCategory(e.target.value as DocCategory)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white text-sm"
+                >
+                  {(Object.keys(t.catCategories) as DocCategory[]).map((k) => (
+                    <option key={k} value={k}>
+                      {t.catCategories[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-pink-900/70 block mb-1">{t.docDate}</label>
+                <input
+                  type="date"
+                  value={docDate}
+                  onChange={(e) => setDocDate(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input
+                value={docTitle}
+                onChange={(e) => setDocTitle(e.target.value)}
+                placeholder={t.docTitle}
+                className="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white text-sm"
+              />
+              <input
+                value={docIssuer}
+                onChange={(e) => setDocIssuer(e.target.value)}
+                placeholder={t.docIssuer}
+                className="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white text-sm"
+              />
+            </div>
+
+            <label className="flex items-center justify-center gap-2 p-4 rounded-2xl border-2 border-dashed border-pink-300 bg-white text-sm font-bold text-rose-600 cursor-pointer">
+              <Upload className="w-4 h-4" />
+              <span>
+                {docFiles.length > 0
+                  ? `${docFiles.length} file(s) selected: ${docFiles.map((f) => f.name).join(', ')}`
+                  : t.chooseDocFile}
+              </span>
+              <input
+                type="file"
+                multiple
+                accept="image/*,application/pdf"
+                onChange={(e) => setDocFiles(Array.from(e.target.files || []))}
+                className="hidden"
+              />
+            </label>
+
+            {uploadingDoc && (
+              <div className="w-full h-2 rounded-full bg-pink-200 overflow-hidden">
+                <div className="h-full bg-rose-600 transition-all" style={{ width: `${docProgress}%` }} />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDocUploader(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-pink-900/60"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={uploadingDoc}
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {uploadingDoc ? `${docProgress}%` : t.uploadDocBtn}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Uploaded Documents List */}
+        {!cat.documents || cat.documents.length === 0 ? (
+          <p className="text-sm text-pink-900/60 bg-pink-50/40 rounded-2xl p-4">{t.noDocsYet}</p>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-3">
+            {cat.documents.map((docItem) => {
+              const isImg = docItem.mimeType.startsWith('image/');
+              return (
+                <div
+                  key={docItem.id}
+                  className="rounded-2xl border border-pink-100 bg-pink-50/30 p-3 flex items-center gap-3"
+                >
+                  {isImg ? (
+                    <img
+                      src={docItem.fileUrl}
+                      alt={docItem.title}
+                      className="w-14 h-14 rounded-xl object-cover border border-pink-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                      <FileText className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold truncate">{docItem.title}</p>
+                    <p className="text-[11px] text-rose-700 font-semibold">
+                      {t.catCategories[docItem.category] || docItem.category}
+                    </p>
+                    <p className="text-[11px] text-pink-900/55">
+                      {docItem.issuedDate} {docItem.issuer ? `• ${docItem.issuer}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <a
+                      href={docItem.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-white border border-pink-200 text-rose-600 hover:bg-pink-50"
+                      title="Open Document"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                    {isOwner && (
+                      <button
+                        onClick={() => handleDeleteDocument(docItem)}
+                        className="p-2 rounded-xl bg-white border border-pink-200 text-rose-500 hover:bg-rose-50"
+                        title="Remove Document"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 2 & 3. GENERATED OLIVIA DIGITAL CAT CERTIFICATE CARD + DOWNLOAD TO GALLERY */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-100 text-amber-700">
+              <Award className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-extrabold">{t.certSection}</h3>
+              <p className="text-xs text-pink-900/60">{t.certSubtitle}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              disabled={downloadingCert}
+              onClick={() => handleDownloadCertificate(false)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-600 text-white text-sm font-bold shadow-md shadow-pink-200 hover:opacity-95 disabled:opacity-60 transition"
+            >
+              <Download className="w-4 h-4" />
+              {downloadingCert ? t.downloading : t.downloadCert}
+            </button>
+            <button
+              disabled={downloadingCert}
+              onClick={() => handleDownloadCertificate(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white border border-pink-200 text-rose-700 text-sm font-bold hover:bg-pink-50 disabled:opacity-60 transition"
+            >
+              <Share2 className="w-4 h-4" />
+              {t.shareCert}
+            </button>
+          </div>
+        </div>
+
+        {/* Clean Visual Certificate Card */}
+        <div className="relative rounded-[28px] p-1.5 bg-gradient-to-br from-rose-500 via-pink-400 to-amber-400 shadow-xl shadow-pink-200/60">
+          <div className="rounded-[24px] bg-gradient-to-br from-white via-pink-50/60 to-rose-50 p-5 sm:p-7 border-2 border-amber-200/80 space-y-6">
+            {/* Certificate Header */}
+            <div className="rounded-2xl bg-gradient-to-r from-pink-500 to-rose-600 text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-white text-rose-600 flex items-center justify-center shadow">
+                  <PawPrint className="w-7 h-7" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-300" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-pink-100">
+                      OLIVIA PET REGISTRY
+                    </span>
+                  </div>
+                  <h4 className="text-lg sm:text-xl font-extrabold tracking-tight">
+                    {t.certSection}
+                  </h4>
+                  <p className="text-xs text-pink-100">
+                    {t.certNumber}: OLV-CERT-{cat.catId}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-4 py-2 rounded-2xl bg-white text-center shadow-sm">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-pink-900/60 block">
+                  {t.catId}
+                </span>
+                <span className="text-lg font-extrabold text-rose-600">{cat.catId}</span>
+              </div>
+            </div>
+
+            {/* Certificate Body */}
+            <div className="grid md:grid-cols-[190px_1fr_140px] gap-5 items-center">
+              <div className="mx-auto md:mx-0">
+                <div className="p-1.5 rounded-3xl bg-gradient-to-br from-pink-300 to-amber-300 shadow">
+                  <img
+                    src={cat.photoUrl}
+                    alt={cat.catName}
+                    className="w-44 h-44 rounded-[20px] object-cover bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 text-center md:text-left">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-pink-900/55">
+                    Certified Cat Identity
+                  </p>
+                  <h5 className="text-2xl sm:text-3xl font-extrabold text-[#2B1B22]">{cat.catName}</h5>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <div>
+                    <span className="text-[11px] text-pink-900/55 block">{t.dob}</span>
+                    <span className="font-bold">{cat.dateOfBirth}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-pink-900/55 block">{t.gender}</span>
+                    <span className="font-bold">{cat.gender}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-pink-900/55 block">{t.breed}</span>
+                    <span className="font-bold">{cat.breed || 'Domestic Cat'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-pink-900/55 block">{t.owner}</span>
+                    <span className="font-bold truncate block">{cat.ownerName}</span>
+                  </div>
+                </div>
+              </div>
+              {/* QR Verification Seal */}
+              <div className="flex flex-col items-center justify-center bg-white rounded-2xl p-3 border border-pink-100 shadow-sm mx-auto">
+                {qrDataUrl && <img src={qrDataUrl} alt="Certificate QR" className="w-28 h-28" />}
+                <span className="mt-1 text-[10px] font-extrabold text-rose-600 tracking-wider">
+                  SCAN TO VERIFY
+                </span>
+              </div>
+            </div>
+
+            {/* Verified Documents Strip inside Certificate */}
+            <div className="rounded-2xl bg-white/90 border border-pink-100 p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  {t.verifiedDocs} ({cat.documents?.length || 0})
+                </span>
+                <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  OLIVIA VERIFIED
+                </span>
+              </div>
+              {cat.documents && cat.documents.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {cat.documents.map((d) => (
+                    <span
+                      key={d.id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50 border border-pink-200 text-xs font-semibold text-[#2B1B22]"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      {d.title}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-pink-900/60">
+                  Identity verified by OLIVIA • Upload vaccination or health documents above to display badges here.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+// ============================================================================
+// LIVE QR SCANNER VIEW (jsQR + getUserMedia)
+// ============================================================================
+const QrScannerView: React.FC<{
+  t: (typeof T)['en'];
+  onValidCatId: (catId: string) => void;
+}> = ({ t, onValidCatId }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let rafId = 0;
+    let active = true;
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+        if (!active || !videoRef.current) return;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+
+        const tick = () => {
+          if (!active) return;
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!paused && video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const code = jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'dontInvert',
+              });
+              if (code?.data) {
+                const catId = extractValidCatIdFromQr(code.data);
+                if (catId) {
+                  setPaused(true);
+                  onValidCatId(catId);
+                  return;
+                } else {
+                  setPaused(true);
+                  setError(t.invalidQr);
+                }
+              }
+            }
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch {
+        setError('Camera access denied or unavailable. Please allow camera permission.');
+      }
+    }
+
+    startCamera();
+    return () => {
+      active = false;
+      cancelAnimationFrame(rafId);
+      stream?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, [onValidCatId, paused, t.invalidQr]);
+
+  return (
+    <div className="max-w-md mx-auto space-y-4 text-center">
+      <h2 className="text-2xl font-extrabold">{t.scannerTitle}</h2>
+      <p className="text-sm text-pink-900/65">{t.scannerHint}</p>
+
+      <div className="relative rounded-3xl overflow-hidden border-4 border-rose-500 bg-black aspect-square shadow-lg">
+        <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+        <canvas ref={canvasRef} className="hidden" />
+        <div className="absolute inset-8 border-2 border-white/70 rounded-2xl pointer-events-none" />
+      </div>
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-2xl space-y-2">
+          <p className="text-sm font-semibold">{error}</p>
+          <button
+            onClick={() => {
+              setError(null);
+              setPaused(false);
+            }}
+            className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold"
+          >
+            {t.scanAgain}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
+// USER PROFILE VIEW
+// ============================================================================
+const UserProfileView: React.FC<{
+  t: (typeof T)['en'];
+  user: UserProfile;
+  cats: CatProfile[];
+  onOpenCat: (catId: string) => void;
+  onToast: (msg: string, type?: 'ok' | 'err') => void;
+}> = ({ t, user, cats, onOpenCat, onToast }) => {
+  const [fullName, setFullName] = useState(user.fullName);
+  const [username, setUsername] = useState(user.username);
+  const [saving, setSaving] = useState(false);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSaving(true);
+    try {
+      const url = await uploadFileWithProgress(
+        `users/${user.uid}/avatar_${Date.now()}_${file.name}`,
+        file,
+        () => {}
+      );
+      await updateDoc(doc(db, 'users', user.uid), { profilePhotoUrl: url });
+      onToast('Profile photo updated!');
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : 'Photo update failed.', 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (fullName.trim().length < 2) {
+      onToast('Full name must be at least 2 characters.', 'err');
+      return;
+    }
+    setSaving(true);
+    try {
+      const nextUsername = username.trim();
+      if (nextUsername !== user.username) {
+        if (!/^[a-zA-Z0-9_]{3,24}$/.test(nextUsername)) {
+          throw new Error('Username must be 3-24 characters (letters, numbers, _).');
+        }
+        await runTransaction(db, async (tx) => {
+          const newLower = nextUsername.toLowerCase();
+          const newRef = doc(db, 'usernames', newLower);
+          const snap = await tx.get(newRef);
+          if (snap.exists() && snap.data().uid !== user.uid) {
+            throw new Error('Username is already taken.');
+          }
+          if (user.usernameLowercase && user.usernameLowercase !== newLower) {
+            tx.delete(doc(db, 'usernames', user.usernameLowercase));
+          }
+          tx.set(newRef, { uid: user.uid, username: nextUsername });
+          tx.update(doc(db, 'users', user.uid), {
+            fullName: fullName.trim(),
+            username: nextUsername,
+            usernameLowercase: newLower,
+          });
+        });
+      } else {
+        await updateDoc(doc(db, 'users', user.uid), { fullName: fullName.trim() });
+      }
+      onToast('Profile saved!');
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : 'Update failed.', 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto space-y-5">
+      <div className="bg-white rounded-3xl p-6 border border-pink-100 shadow-sm text-center space-y-3">
+        <label className="relative inline-block cursor-pointer">
+          {user.profilePhotoUrl ? (
+            <img
+              src={user.profilePhotoUrl}
+              alt={user.fullName}
+              className="w-24 h-24 rounded-full object-cover border-4 border-pink-200 mx-auto"
+            />
+          ) : (
+            <div className="w-24 h-24 rounded-full bg-pink-100 text-rose-600 flex items-center justify-center mx-auto">
+              <User className="w-10 h-10" />
+            </div>
+          )}
+          <span className="text-[11px] font-bold text-rose-600 block mt-1">Change Photo</span>
+          <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+        </label>
+
+        <div>
+          <p className="text-xs font-bold text-rose-600">
+            {t.userId}: {user.userId}
+          </p>
+          <p className="text-xs text-pink-900/60">{user.email}</p>
+          {(user.role === 'admin' || user.role === 'super_admin') && (
+            <span className="mt-1.5 inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+              {user.role === 'super_admin' ? 'Super Admin' : 'Admin'}
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-3 text-left pt-2">
+          <input
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder={t.fullName}
+            className="w-full px-4 py-3 rounded-2xl border border-pink-200 text-sm"
+          />
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder={t.username}
+            className="w-full px-4 py-3 rounded-2xl border border-pink-200 text-sm"
+          />
+          <button
+            disabled={saving}
+            type="submit"
+            className="w-full py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm"
+          >
+            {saving ? '...' : t.saveProfile}
+          </button>
+        </form>
+      </div>
+
+      <div className="bg-white rounded-3xl p-5 border border-pink-100 space-y-2.5">
+        <h3 className="font-bold text-sm">
+          {t.myCats} ({cats.length})
+        </h3>
+        {cats.map((c) => (
+          <button
+            key={c.catId}
+            onClick={() => onOpenCat(c.catId)}
+            className="w-full flex items-center justify-between px-4 py-2.5 rounded-2xl bg-pink-50/60 hover:bg-pink-100/60 text-sm font-semibold"
+          >
+            <span>{c.catName}</span>
+            <span className="text-rose-600 font-bold">{c.catId}</span>
+          </button>
+        ))}
+      </div>
+
+      <button
+        onClick={() => signOut(auth)}
+        className="w-full py-3 rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 font-bold text-sm"
+      >
+        {t.logout}
+      </button>
+    </div>
+  );
+};
+
+// ============================================================================
+// ADMIN & SUPER ADMIN PANEL
+// ============================================================================
+const AdminPanelView: React.FC<{
+  currentUser: UserProfile;
+  onOpenCat: (catId: string) => void;
+  onToast: (msg: string, type?: 'ok' | 'err') => void;
+}> = ({ currentUser, onOpenCat, onToast }) => {
+  const isSuper = currentUser.uid === SUPER_ADMIN_UID || currentUser.role === 'super_admin';
+  const isAdmin = isSuper || currentUser.role === 'admin';
+
+  const [tab, setTab] = useState<'users' | 'cats' | 'reports'>('users');
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [cats, setCats] = useState<CatProfile[]>([]);
+  const [reports, setReports] = useState<CatReport[]>([]);
+  const [search, setSearch] = useState('');
+
+  const loadData = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const [uSnap, cSnap, rSnap] = await Promise.all([
+        getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'))),
+        getDocs(query(collection(db, 'cats'), orderBy('createdAt', 'desc'))),
+        getDocs(query(collection(db, 'reports'), orderBy('createdAt', 'desc'))),
+      ]);
+      setUsers(
+        uSnap.docs.map((d) => ({
+          uid: d.id,
+          userId: d.data().userId || '',
+          fullName: d.data().fullName || '',
+          username: d.data().username || '',
+          usernameLowercase: d.data().usernameLowercase || '',
+          email: d.data().email || '',
+          profilePhotoUrl: d.data().profilePhotoUrl || '',
+          role: d.id === SUPER_ADMIN_UID ? 'super_admin' : d.data().role || 'member',
+        }))
+      );
+      setCats(
+        cSnap.docs.map((d) => ({
+          catId: d.id,
+          ownerUid: d.data().ownerUid || '',
+          ownerName: d.data().ownerName || '',
+          ownerUsername: d.data().ownerUsername || '',
+          catName: d.data().catName || '',
+          photoUrl: d.data().photoUrl || '',
+          dateOfBirth: d.data().dateOfBirth || '',
+          gender: d.data().gender || 'Female',
+          breed: d.data().breed || '',
+          color: d.data().color || '',
+          description: d.data().description || '',
+          isPublic: d.data().isPublic !== false,
+          documents: d.data().documents || [],
+        }))
+      );
+      setReports(
+        rSnap.docs.map((d) => ({
+          reportId: d.id,
+          catId: d.data().catId || '',
+          catName: d.data().catName || '',
+          reporterUid: d.data().reporterUid || '',
+          reason: d.data().reason || '',
+          status: d.data().status || 'open',
+        }))
+      );
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : 'Admin load failed.', 'err');
+    }
+  }, [isAdmin, onToast]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  if (!isAdmin) {
+    return <div className="p-8 text-center font-bold text-rose-600">Access Denied</div>;
+  }
+
+  const handleSetRole = async (targetUid: string, role: 'admin' | 'member') => {
+    if (!isSuper || targetUid === SUPER_ADMIN_UID) return;
+    await updateDoc(doc(db, 'users', targetUid), { role });
+    onToast(`Updated user role to ${role}`);
+    loadData();
+  };
+
+  const q = search.trim().toLowerCase();
+  const filteredUsers = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          !q ||
+          u.fullName.toLowerCase().includes(q) ||
+          u.username.toLowerCase().includes(q) ||
+          u.userId.includes(q)
+      ),
+    [users, q]
+  );
+  const filteredCats = useMemo(
+    () =>
+      cats.filter(
+        (c) => !q || c.catName.toLowerCase().includes(q) || c.catId.includes(q)
+      ),
+    [cats, q]
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-extrabold text-rose-700">
+          {isSuper ? 'Super Admin Panel' : 'Admin Panel'}
+        </h2>
+        <div className="flex gap-2 text-xs font-bold">
+          <span className="px-3 py-1 rounded-full bg-pink-100 text-rose-700">Users: {users.length}</span>
+          <span className="px-3 py-1 rounded-full bg-pink-100 text-rose-700">Cats: {cats.length}</span>
+          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800">
+            Open Reports: {reports.filter((r) => r.status === 'open').length}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex gap-2">
+        {(['users', 'cats', 'reports'] as const).map((tb) => (
+          <button
+            key={tb}
+            onClick={() => setTab(tb)}
+            className={`px-4 py-2 rounded-2xl text-xs font-bold capitalize ${
+              tab === tb ? 'bg-rose-600 text-white' : 'bg-white border border-pink-200'
+            }`}
+          >
+            {tb}
+          </button>
+        ))}
+      </div>
+
+      {tab !== 'reports' && (
+        <div className="relative">
+          <Search className="w-4 h-4 text-pink-900/40 absolute left-3.5 top-3.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, username, or ID..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-pink-200 text-sm"
+          />
+        </div>
+      )}
+
+      {tab === 'users' && (
+        <div className="space-y-2.5">
+          {filteredUsers.map((u) => (
+            <div
+              key={u.uid}
+              className="bg-white rounded-2xl p-4 border border-pink-100 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div>
+                <p className="font-bold">{u.fullName}</p>
+                <p className="text-xs text-pink-900/60">
+                  @{u.username} • ID: {u.userId} • Role: <strong className="text-rose-600">{u.role}</strong>
+                </p>
+              </div>
+              {isSuper && u.uid !== SUPER_ADMIN_UID && (
+                <button
+                  onClick={() => handleSetRole(u.uid, u.role === 'admin' ? 'member' : 'admin')}
+                  className="px-3.5 py-1.5 rounded-xl bg-pink-50 border border-pink-200 text-xs font-bold text-rose-700"
+                >
+                  {u.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'cats' && (
+        <div className="space-y-2.5">
+          {filteredCats.map((c) => (
+            <div
+              key={c.catId}
+              className="bg-white rounded-2xl p-4 border border-pink-100 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div>
+                <button onClick={() => onOpenCat(c.catId)} className="font-bold text-rose-700 hover:underline">
+                  {c.catName} ({c.catId})
+                </button>
+                <p className="text-xs text-pink-900/60">
+                  Owner: @{c.ownerUsername} • Public: {String(c.isPublic)} • Docs: {c.documents?.length || 0}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={async () => {
+                    await updateDoc(doc(db, 'cats', c.catId), { isPublic: !c.isPublic });
+                    loadData();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-pink-50 text-xs font-bold text-rose-700"
+                >
+                  {c.isPublic ? 'Hide' : 'Show'}
+                </button>
+                <button
+                  onClick={async () => {
+                    await deleteDoc(doc(db, 'cats', c.catId));
+                    onToast('Cat profile deleted.');
+                    loadData();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 text-xs font-bold text-rose-600"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="space-y-2.5">
+          {reports.map((r) => (
+            <div key={r.reportId} className="bg-white rounded-2xl p-4 border border-pink-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <button onClick={() => onOpenCat(r.catId)} className="font-bold text-rose-700 hover:underline">
+                  {r.catName} ({r.catId})
+                </button>
+                <span className="text-xs font-bold uppercase text-amber-700">{r.status}</span>
+              </div>
+              <p className="text-xs text-pink-900/75">{r.reason}</p>
+                    {r.status === 'open' && (
+                      <button
+                        onClick={async () => {
+                          await updateDoc(doc(db, 'reports', r.reportId), { status: 'resolved' });
+                          loadData();
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                      >
+                        Mark Resolved
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      };
