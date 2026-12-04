@@ -72,7 +72,6 @@ import {
 // (If you already have ./firebase.ts, replace this block with:
 //  import { auth, db, storage } from './firebase';)
 // ============================================================================
-const firebaseConfig = {
   const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyBPrzxmGuAy4-uinT-1vH2IPhD6cxUizh0",
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'olivia-bcd57.firebaseapp.com',
